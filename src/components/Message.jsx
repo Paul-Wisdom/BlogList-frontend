@@ -1,4 +1,6 @@
-const Message = ({ msg, msgType }) => {
+import { useMessage } from "./MessageContext"
+
+const Message = () => {
   const baseStyle = {
     width: '100vw',
     height: '36px',
@@ -10,11 +12,13 @@ const Message = ({ msg, msgType }) => {
     paddingTop: '10px'
   }
 
+  const message = useMessage()
+
   const errorStyle = { ...baseStyle, color: 'red', border: '2px solid red' }
-  const style = msgType === 'error' ? errorStyle : baseStyle
-  return (msg ?
+  const style = message.msgType === 'error' ? errorStyle : baseStyle
+  return (message.msg ?
     <div style={style}>
-      {msg}
+      {message.msg}
     </div>
     : ''
   )

@@ -1,16 +1,25 @@
 import { useState, useEffect } from 'react'
 
-import Blog from './components/Blog'
+import {Blog, Blogs} from './components/Blog'
 import BlogForm from './components/BlogForm'
 import Message from './components/Message'
 
 import blogService from './services/blogs'
 import userService from './services/user'
+import { useMessageDispatch } from './components/MessageContext'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { useUser, useUserDispatch } from './components/UserContext'
+import { Link, Route, Routes, useMatch } from 'react-router-dom'
+import { User, Users } from './components/User'
+// import User from './services/user'
 
 
-const LoginForm = ({ msg, setMsg, setUser, msgType, setMsgType }) => {
+const LoginForm = () => {
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('')
+
+  const messageDispatch = useMessageDispatch()
+  const userDispatch = useUserDispatch()
 
   const handleLogin = async (e) => {
     e.preventDefault();
@@ -18,24 +27,29 @@ const LoginForm = ({ msg, setMsg, setUser, msgType, setMsgType }) => {
     try {
       const user = await userService.login({ username, password });
       console.log(user)
-      setUser(user.data)
+      userDispatch({ type: 'SAVE', payload: user.data })
       blogService.setToken(user.data.token);
       window.localStorage.setItem('user', JSON.stringify(user.data));
     }
     catch (error) {
       console.log(error);
-      setMsgType('error')
-      setMsg(error.response.data)
+      const errorMessage = error.response.data ? error.response.data : error.message
+      console.log(errorMessage)
+      messageDispatch({
+        type: 'ERROR',
+        payload: {
+          msg: errorMessage
+        }
+      })
       setTimeout(() => {
-        setMsg(null)
-        setMsgType('')
+        messageDispatch({ type: 'CLEAR' })
       }, 5000)
     }
   }
 
   return (
     <div>
-      <Message msg={msg} msgType={msgType} />
+      <Message />
       <form onSubmit={handleLogin}>
         <h2>log in to application</h2>
         <div>
@@ -75,45 +89,96 @@ const Togglable = ({ children, buttonLabel }) => {
     </div>
   )
 }
-const App = () => {
-  const [blogs, setBlogs] = useState([])
-  const [user, setUser] = useState(null);
-  const [msg, setMsg] = useState(null);
-  const [msgType, setMsgType] = useState('')
 
-  useEffect(() => {
-    const setAllBlogs = async () => {
-      const response = await blogService.getAll();
-      const sortedBlogs = response.data.sort((a, b) => b.likes - a.likes)
-      setBlogs(sortedBlogs)
-    }
-    setAllBlogs();
-  }, [user])
+const Home = ({ blogs }) => {
+  console.log(blogs)
+  return (
+    <div>
+      <Togglable buttonLabel={"create new"}>
+        <BlogForm />
+      </Togglable>
+      <Blogs blogs={blogs.sort((a, b) => b.likes - a.likes)}/>
+    </div>
+  )
+}
+
+const Menu = () => {
+  const style = {
+    margin: 6,
+    display: 'inline'
+  }
+  return (
+    <>
+      <div style={style}><Link to='/'>blogs</Link></div>
+      <div style={style}><Link to='/users' >users</Link></div>
+    </>
+  )
+}
+
+const App = () => {
+  // const [blogs, setBlogs] = useState([])
+  const user = useUser()
+  const userDispatch = useUserDispatch()
+
+
+  const queryClient = useQueryClient()
+
   useEffect(() => {
     const userData = JSON.parse(window.localStorage.getItem("user"));
     console.log('userData', userData);
     if (userData) {
-      setUser(userData);
+      userDispatch({ type: 'SAVE', payload: userData });
       blogService.setToken(userData.token);
     }
   }, [])
 
+  const blogsQuery = useQuery({
+    queryKey: ['blogs'],
+    queryFn: blogService.getAll,
+    retry: false
+  })
+
+  const usersQuery = useQuery({
+    queryKey: ['users'],
+    queryFn: userService.getAllUsers,
+    retry: false
+  })
+
   const handleLogout = () => {
-    setUser(null)
+    userDispatch({ type: 'CLEAR' })
     window.localStorage.removeItem("user")
   }
 
   console.log(user)
-  return (!user ? <LoginForm msg={msg} setMsg={setMsg} setUser={setUser} msgType={msgType} setMsgType={setMsgType} /> :
+  const blogsMatch = useMatch('/blogs/:blogId')
+  let blog;
+  if(blogsQuery.isSuccess){
+    blog = blogsMatch ? blogsQuery.data.find(blog => blog.id === blogsMatch.params.blogId) : null
+  }
+
+  const usersMatch = useMatch('/users/:userId')
+  let userData;
+  if(usersQuery.isSuccess){
+    userData = usersMatch ? usersQuery.data.find(userData => userData.user._id === usersMatch.params.userId) : null
+    console.log(usersQuery.data, userData)
+  }
+
+  return (!user ? <LoginForm /> :
     <div>
       <h2>blogs</h2>
       <p>{user.name} logged in <button onClick={handleLogout}>logout</button></p>
-      <Togglable buttonLabel={"new note"}>
-        <BlogForm user={user} blogs={blogs} msg={msg} setMsg={setMsg} setBlogs={setBlogs} msgType={msgType} setMsgType={setMsgType} createBlog={blogService.createBlog}/>
-      </Togglable>
-      {blogs.map(blog =>
-        <Blog key={blog.id}  user = {user} blog={blog} setUser={setUser} setBlogs={setBlogs} blogs={blogs} likeBlog={blogService.likeBlog} deleteBlog={blogService.deleteBlog}/>
-      )}
+      <Menu />
+      <Message />
+      {(blogsQuery.isLoading || usersQuery.isLoading) && <>loading...</>}
+      {blogsQuery.isSuccess && usersQuery.isSuccess && 
+      <Routes>
+        <Route path='/' element={<Home blogs={blogsQuery.data} />}/>
+        <Route path='/users' element ={<Users usersData={usersQuery.data}/>} />
+        <Route path='/users/:userId' element ={<User userData={userData} />} />
+        <Route path='/blogs/:blogId' element ={<Blog blog={blog} />} />
+      </Routes>
+      }
+
     </div>
   )
 }

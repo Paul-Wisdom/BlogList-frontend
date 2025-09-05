@@ -1,50 +1,54 @@
 import { useState } from "react"
 
 import Message from "./Message"
+import blogService from '../services/blogs'
+import { useMessageDispatch } from "./MessageContext"
+import { useMutation, useQueryClient } from "@tanstack/react-query"
 
-const BlogForm = ({ msg, setMsg, blogs, msgType, setMsgType, createBlog }) => {
+const BlogForm = () => {
   const [title, setTitle] = useState('')
   const [author, setAuthor] = useState('')
   const [url, setUrl] = useState('')
+
+  const queryClient = useQueryClient()
+
+  const createBlogMutuation = useMutation({
+    mutationFn: blogService.createBlog,
+    onSuccess: (blog) => {
+      queryClient.invalidateQueries({
+        queryKey: ['blogs']
+      })
+
+      const successMessage = `a new blog ${blog.title} by ${blog.author} added`
+      messageDispatch({type: 'SUCCESS', payload: {msg: successMessage}})
+      setTimeout(() => {
+        messageDispatch({type: 'CLEAR'})
+      }, 5000)
+    },
+    onError: (error) => {
+      console.log(error);
+      messageDispatch({type: 'ERROR', payload: {msg: error.response.data.message}})
+      setTimeout(() => {
+        messageDispatch({type: 'CLEAR'})
+      }, 5000)
+    }
+  })
+
+  const messageDispatch = useMessageDispatch()
 
   const handleBlogCreation = async (e) => {
     e.preventDefault();
 
     console.log(title, author, url);
-    try {
-      const response = await createBlog({ title, author, url });
-      console.log(response)
-      console.log('blog', blogs)
-      const newBlog = response.data;
-      console.log('new blog', newBlog);
-      blogs.push(newBlog);
-      // const blogList = [...blogs]
-      // blogList.push(newBlog)
-      // setBlogs(blogList)
-      console.log('blog list', blogs)
-      const successMessage = `a new blog ${newBlog.title} by ${newBlog.author} added`
-      setMsg(successMessage)
-      setTimeout(() => {
-        setMsg(null)
-      }, 5000)
-      setAuthor('')
-      setTitle('')
-      setUrl('')
-    }
-    catch (error) {
-      console.log(error);
-      setMsgType('error')
-      setMsg(error.response.data.message)
-      setTimeout(() => {
-        setMsg(null)
-        setMsgType('')
-      }, 5000)
-    }
+    createBlogMutuation.mutate({ title, author, url });
+    setAuthor('')
+    setTitle('')
+    setUrl('')
+
   }
 
   return (
     <div>
-      <Message msg={msg} msgType={msgType} />
       <h2>create new blogs</h2>
       <form onSubmit={handleBlogCreation}>
         <div>
